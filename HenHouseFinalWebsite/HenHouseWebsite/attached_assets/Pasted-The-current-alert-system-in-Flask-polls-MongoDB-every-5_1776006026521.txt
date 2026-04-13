@@ -1,0 +1,108 @@
+The current alert system in Flask polls MongoDB every 5 seconds — this is unreliable because Replit sleeps. The correct architecture is:
+bridge.py should handle ALL alert logic because it receives sensor data the moment it arrives from Arduino. Update bridge.py to:
+pythonimport paho.mqtt.client as mqtt
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import json, time, threading
+
+MONGO_URI = "mongodb+srv://HenHouse_db_user:Mouna1817@cluster0.cgzyo5y.mongodb.net/"
+mongo_client = MongoClient(MONGO_URI)
+db = mongo_client["HenHouse_db"]
+collection = db["sensors_log"]
+notifications_col = db["notifications"]
+
+MQTT_BROKER = "w150161e.ala.eu-central-1.emqxsl.com"
+MQTT_PORT = 8883
+MQTT_USER = "HenHouse"
+MQTT_PASS = "Mouna1817"
+TOPIC_SENSORS = "mouna/farm/sensors"
+TOPIC_COMMANDS = "mouna/farm/app_commands"
+
+# Cooldown tracker: {farm_id: {alert_type: last_sent_datetime}}
+alert_cooldowns = {}
+
+THRESHOLDS = {
+    "temp_warn": 35, "temp_crit": 40,
+    "hum_warn": 80, "hum_crit": 90,
+    "co2_warn": 1500, "co2_crit": 2000,
+    "water_low": 30, "water_full": 85,
+    "food_low": 25,
+}
+
+def water_pct(dist, max_cm=25, min_cm=5):
+    if dist is None: return None
+    return round(max(0, min(100, ((max_cm - dist) / (max_cm - min_cm)) * 100)))
+
+def can_send_alert(farm_id, alert_type, cooldown_minutes=10):
+    now = datetime.utcnow()
+    key = f"{farm_id}_{alert_type}"
+    last = alert_cooldowns.get(key)
+    if last and (now - last).total_seconds() < cooldown_minutes * 60:
+        return False
+    alert_cooldowns[key] = now
+    return True
+
+def save_notification(farm_id, type_, severity, title, message, value=None):
+    notifications_col.insert_one({
+        "farm_id": farm_id,
+        "type": type_,
+        "severity": severity,
+        "title": title,
+        "message": message,
+        "value": value,
+        "timestamp": datetime.utcnow(),
+        "read": False
+    })
+
+def check_and_alert(data, farm_id):
+    temp = data.get("temp")
+    hum = data.get("hum")
+    co2 = data.get("co2")
+    fire = data.get("fire") or data.get("flame")
+    pump = data.get("pump")
+    flow = data.get("flow") or data.get("flow_lpm") or 0
+    water_dist = data.get("water_dist")
+    food_dist = data.get("food_dist")
+    
+    w_pct = water_pct(water_dist)
+    food_pct = water_pct(food_dist, max_cm=18, min_cm=4)
+
+    if fire and can_send_alert(farm_id, "FIRE", 5):
+        save_notification(farm_id, "FIRE", "critical", "🔥 تم اكتشاف لهب!", "حساس اللهب نشط — تدخل فوري مطلوب")
+        send_twilio_sms(farm_id, "🔥 خطر حريق في المزرعة! تدخل فوري مطلوب.")
+        send_whatsapp(farm_id, "🔥 خطر حريق في المزرعة! تدخل فوري مطلوب.")
+
+    if temp and temp >= THRESHOLDS["temp_crit"] and can_send_alert(farm_id, "TEMP_C"):
+        save_notification(farm_id, "TEMP_C", "critical", "🌡 حرارة خطيرة", f"درجة الحرارة {temp}°C — فوق الحد الأقصى", temp)
+        send_twilio_sms(farm_id, f"🌡 تحذير: درجة حرارة خطيرة {temp}°C في المزرعة")
+
+    elif temp and temp >= THRESHOLDS["temp_warn"] and can_send_alert(farm_id, "TEMP_W"):
+        save_notification(farm_id, "TEMP_W", "warning", "🌡 حرارة مرتفعة", f"درجة الحرارة {temp}°C — المروحية تعمل", temp)
+
+    if co2 and co2 >= THRESHOLDS["co2_crit"] and can_send_alert(farm_id, "CO2_C"):
+        save_notification(farm_id, "CO2_C", "critical", "☁️ CO₂ خطير", f"مستوى ثاني أكسيد الكربون {co2} ppm", co2)
+        send_twilio_sms(farm_id, f"☁️ خطر: مستوى CO₂ {co2} ppm في المزرعة")
+
+    elif co2 and co2 >= THRESHOLDS["co2_warn"] and can_send_alert(farm_id, "CO2_W"):
+        save_notification(farm_id, "CO2_W", "warning", "☁️ CO₂ مرتفع", f"مستوى ثاني أكسيد الكربون {co2} ppm", co2)
+
+    if hum and hum >= THRESHOLDS["hum_crit"] and can_send_alert(farm_id, "HUM_C"):
+        save_notification(farm_id, "HUM_C", "critical", "💨 رطوبة خطيرة", f"الرطوبة {hum}%", hum)
+        send_twilio_sms(farm_id, f"💨 خطر: رطوبة {hum}% في المزرعة")
+
+    elif hum and hum >= THRESHOLDS["hum_warn"] and can_send_alert(farm_id, "HUM_W"):
+        save_notification(farm_id, "HUM_W", "warning", "💨 رطوبة عالية", f"الرطوبة {hum}%", hum)
+
+    if w_pct is not None and w_pct < THRESHOLDS["water_low"] and can_send_alert(farm_id, "WATER_LOW"):
+        save_notification(farm_id, "WATER_LOW", "warning", "💧 مستوى الماء منخفض", f"خزان الماء {w_pct}%", w_pct)
+
+    if food_pct is not None and food_pct < THRESHOLDS["food_low"] and can_send_alert(farm_id, "FOOD_LOW"):
+        save_notification(farm_id, "FOOD_LOW", "warning", "🌾 مستوى الغذاء منخفض", f"خزان الغذاء {food_pct}%", food_pct)
+
+    if pump and flow < 5 and can_send_alert(farm_id, "PUMP_BLOCK"):
+        save_notification(farm_id, "PUMP_BLOCK", "warning", "⚠️ انسداد محتمل", "المضخة تعمل بدون تدفق", flow)
+
+def send_twilio_sms(farm_id, message):
+    try:
+        user = db.users.find_one({"farm_id": farm_id})
+        if not user or not user.get("ph...

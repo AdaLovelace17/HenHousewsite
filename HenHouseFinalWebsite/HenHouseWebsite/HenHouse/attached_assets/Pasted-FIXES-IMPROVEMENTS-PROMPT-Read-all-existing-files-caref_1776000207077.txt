@@ -1,0 +1,149 @@
+FIXES + IMPROVEMENTS PROMPT:
+Read all existing files carefully first, then fix and improve the following:
+
+FIX 1 — Manual Mode not working:
+When user switches to manual mode, the UI toggle changes but the actual device control buttons (fan on/off, pump on/off, windows, auger) do not respond. Fix this:
+
+When mode is manual: control buttons must be enabled and clickable, send MQTT command immediately on click to mouna/farm/app_commands
+When mode is auto: control buttons are disabled with a visual indicator showing "Auto mode active"
+The switch itself must visually reflect the current mode loaded from MongoDB on page load
+Test: switch climate to manual → fan button appears → click fan ON → MQTT command published → UI updates
+
+
+FIX 2 — MongoDB farm_id cleanup:
+Looking at the database, some documents have farm_id: "admin" instead of the correct farm ID. Fix this:
+
+When admin changes modes or triggers actions, use the selected farm's actual farm_id, never "admin"
+Fix the backend so mode_settings always saves with the correct farm_id
+Run a cleanup script to fix existing bad documents:
+
+pythondb.mode_settings.update_many(
+    {"farm_id": "admin"},
+    {"$set": {"farm_id": "henhouse_1"}}
+)
+db.notifications.update_many(
+    {"farm_id": "admin"},
+    {"$set": {"farm_id": "henhouse_1"}}
+)
+
+Also fix mode_settings schema — it should have ONE document per farm with all three modes, not multiple documents per mode change. Use upsert:
+
+pythondb.mode_settings.update_one(
+    {"farm_id": farm_id},
+    {"$set": {"climate": mode, "updated_at": datetime.utcnow()}},
+    upsert=True
+)
+
+FIX 3 — AI Page (replace chatbot with analytics + floating chicken assistant):
+AI Page (/ai) should show:
+
+Title: "الذكاء الاصطناعي والتحليلات" / "AI & Analytics"
+Coming Soon section with beautiful design showing what's planned:
+
+🌡 Temperature prediction (will predict dangerous temp spikes 1 hour ahead)
+💧 Water consumption forecasting (daily/weekly patterns)
+🌾 Food consumption optimization
+🐔 Flock health scoring based on environmental data
+⚡ Energy usage optimization
+
+
+Already working analytics section using real MongoDB data:
+
+Average daily temperature chart (last 30 days) — Chart.js line chart
+Average daily humidity chart (last 30 days)
+Alert frequency by type — bar chart (how many temp/water/fire alerts per day)
+System uptime percentage (how often sensors are reporting)
+Water consumption estimate per day (based on pump activity duration)
+Food consumption estimate per day (based on auger activity duration)
+
+
+
+Floating Chicken Assistant (appears on ALL pages):
+
+Fixed position bottom-right corner of every page
+Small cute chicken head SVG icon (draw it in SVG — orange/brown colors matching theme)
+Clicking it opens a chat bubble/popup (not full page)
+The chat connects to /api/assistant endpoint
+Backend: simple rule-based responses first (no external AI API needed yet), based on current sensor data:
+
+"ما حالة المزرعة؟" → responds with current temp, humidity, water level summary
+"هل هناك تنبيهات؟" → lists active alerts
+"تواصل مع الدعم" → shows support message with admin contact
+Any other message → "سيتم الرد عليك قريباً من فريق الدعم"
+
+
+Chat history saved in component state (not DB — just session)
+Beautiful bubble design matching farm theme
+Small red badge on chicken icon when there are unread notifications
+Available in both Arabic and English based on current language setting
+
+
+FIX 4 — Notifications rich and complete:
+Make the notifications system fully rich:
+
+Each notification must have the correct icon based on type:
+
+🔥 fire/flame
+🌡 temperature
+💧 water level
+🌾 food level
+☁️ CO₂
+⚙️ mode change
+💨 humidity
+⚠️ pump blockage
+
+
+Notification bell in header shows unread count badge (red circle with number)
+Bell icon animates/shakes when new critical notification arrives
+Notifications page has these filters: All / Unread / Critical / Warning / Info / By system (Climate / Water / Food / Fire / Mode)
+Each notification card shows:
+
+Icon + colored left border (red=critical, orange=warning, blue=info)
+Title + message
+Time ago ("منذ 5 دقائق" / "5 minutes ago")
+Mark as read button (single)
+Farm name (important for when there are multiple farms)
+
+
+"Mark all as read" button at top
+Real-time: new notifications appear instantly via WebSocket without page refresh
+Unread count updates in real-time across all pages via the header bell
+
+
+FIX 5 — Settings page improvements:
+
+Add "Farm Name" field that client can edit → saves to MongoDB users collection farm_name field
+Endpoint: PUT /api/auth/preferences should also accept {"farm_name": "مزرعتي الجديدة"}
+After saving farm name: update it everywhere in the UI immediately (sidebar, dashboard header)
+Show current farm name pre-filled in the input
+
+
+FIX 6 — Multi-farm data isolation:
+Ensure ALL queries filter by farm_id:
+
+sensors_log: always filter by device_id matching user's farm_id
+notifications: always filter by farm_id
+mode_settings: always filter by farm_id
+Client users CANNOT see data from other farms — enforce this in every backend route
+Admin can see all farms and can switch between them using a farm selector dropdown in the admin panel
+
+
+DATABASE IMPROVEMENTS:
+Add these MongoDB indexes for performance (run on startup):
+pythondb.sensors_log.create_index([("device_id", 1), ("created_at", -1)])
+db.notifications.create_index([("farm_id", 1), ("timestamp", -1)])
+db.notifications.create_index([("farm_id", 1), ("read", 1)])
+db.mode_settings.create_index([("farm_id", 1)], unique=True)
+db.users.create_index([("email", 1)], unique=True)
+Also ensure mode_settings has exactly ONE document per farm (upsert pattern, not insert).
+
+PRIORITY ORDER:
+
+Fix farm_id cleanup in MongoDB
+Fix manual mode controls
+Notifications rich UI + real-time bell
+Floating chicken assistant on all pages
+AI page analytics + coming soon
+Settings farm name change
+Multi-farm data isolation
+Database indexes

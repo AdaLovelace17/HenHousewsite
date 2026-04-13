@@ -1,0 +1,75 @@
+Backend started (PID: 1909)
+2026-04-12 15:11:48,615 INFO MongoDB connected
+
+> henhouse-frontend@0.1.0 dev
+> vite --host 0.0.0.0 --port 5000
+
+[1G[0K
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J
+  [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m166[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5000[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.31.108.162:[1m5000[22m/[39m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+2026-04-12 15:11:50,313 INFO Indexes created/verified
+/home/runner/workspace/HenHouse/backend/app.py:71: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-12 15:11:51,088 INFO MQTT connect rc=0
+2026-04-12 15:11:54,398 INFO WS connect: admin@henhouse.com
+/home/runner/workspace/HenHouse/backend/app.py:165: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  _cooldowns[key] = datetime.utcnow()
+/home/runner/workspace/HenHouse/backend/app.py:234: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  ts = datetime.utcnow().isoformat()
+/home/runner/workspace/HenHouse/backend/app.py:786: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  u['online'] = (datetime.utcnow() - ts).total_seconds() < 120
+2026-04-12 15:13:49,322 INFO WS connect: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m3:43:21 PM[22m [36m[1m[vite][22m[39m [32mvite.config.js changed, restarting server...[39m
+[2m3:43:21 PM[22m [36m[1m[vite][22m[39m server restarted.
+2026-04-12 15:43:25,343 INFO WS connect: admin@henhouse.com
+2026-04-12 15:43:32,281 INFO WS connect: admin@henhouse.com
+2026-04-12 15:45:57,732 INFO WS connect: admin@henhouse.com

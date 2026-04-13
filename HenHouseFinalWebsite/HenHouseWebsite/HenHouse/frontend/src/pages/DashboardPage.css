@@ -1,0 +1,105 @@
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.page-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--orange);
+}
+
+.section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--golden);
+}
+
+.offline-banner {
+  background: rgba(255, 204, 0, 0.12);
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  padding: 10px 16px;
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 12px;
+}
+
+.stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.2s;
+}
+
+.stat-card.warning { border-color: var(--warning); }
+.stat-card.danger  { border-color: var(--danger); background: rgba(255,68,68,0.05); }
+
+.stat-icon { font-size: 26px; flex-shrink: 0; }
+
+.stat-label { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+.stat-value { font-size: 18px; font-weight: 700; }
+
+.mini-diagrams-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 18px;
+}
+
+.mini-diagram-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.mini-diagram-card:hover {
+  border-color: var(--orange);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(255,140,0,0.12);
+}
+
+.mini-diagram-card.alert {
+  border-color: var(--danger);
+  animation: glow 2s infinite;
+}
+
+.mini-diagram-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mini-diagram-title { font-size: 13px; font-weight: 600; color: var(--golden); }
+.alert-badge        { font-size: 16px; }
+
+.mini-diagram-body {
+  height: 175px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.mini-diagram-footer {
+  padding: 7px 16px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  border-top: 1px solid var(--border);
+}

@@ -1,0 +1,11 @@
+Backend started (PID: 115)
+Traceback (most recent call last):
+  File "/home/runner/workspace/HenHouse/backend/app.py", line 9, in <module>
+    import eventlet
+ModuleNotFoundError: No module named 'eventlet'
+[1G[0K⠙[1G[0K
+> henhouse-frontend@0.1.0 dev
+> vite --host 0.0.0.0 --port 5000
+
+[1G[0K⠙[1G[0Ksh: 1: vite: not found
+[1G[0K⠙[1G[0K

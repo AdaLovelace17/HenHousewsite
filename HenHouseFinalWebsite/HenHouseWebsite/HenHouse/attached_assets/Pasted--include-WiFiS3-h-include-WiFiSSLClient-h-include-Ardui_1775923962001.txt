@@ -1,0 +1,289 @@
+#include <WiFiS3.h>
+#include <WiFiSSLClient.h>
+#include <ArduinoMqttClient.h>
+#include <ArduinoJson.h>
+#include <Servo.h>
+#include <DHT.h>
+
+// ===================== WIFI =====================
+const char* ssid     = "D-Link";
+const char* password = "KHENCHELA2033";
+
+// ===================== MQTT =====================
+const char* mqtt_server = "w150161e.ala.eu-central-1.emqxsl.com";
+const int   mqtt_port   = 8883;
+const char* mqtt_user   = "HenHouse";
+const char* mqtt_pass   = "Mouna1817";
+const char* DEVICE_ID   = "henhouse_1";
+
+WiFiSSLClient wifiClient;
+MqttClient    mqttClient(wifiClient);
+
+// ===================== PINS =====================
+#define RELAY_PUMP      A0
+#define RELAY_FAN       A2   // ← مروحة عبر relay
+#define FLAME_PIN       2
+#define TRIG_TANK       4
+#define ECHO_TANK       5
+#define TRIG_TROUGH     6
+#define ECHO_TROUGH     7
+#define FLOW_SENSOR_PIN 3
+#define SERVO_PIN       10
+#define DHT_PIN         9
+#define MQ2_PIN         A1
+
+// ===================== DHT =====================
+#define DHT_TYPE DHT22
+DHT dht(DHT_PIN, DHT_TYPE);
+
+// ===================== THRESHOLDS =====================
+#define TANK_MIN_CM          5
+#define TANK_MAX_CM          25
+#define TROUGH_MIN_CM        3
+#define TROUGH_MAX_CM        12
+#define LOW_TANK_THRESHOLD   20
+#define LOW_TROUGH_THRESHOLD 20
+#define PUMP_STOP_PCT        85
+#define PUMP_START_PCT       40
+
+#define TEMP_FAN_ON          30.0  // °C → شغّل المروحة + افتح النافذة
+#define TEMP_FAN_OFF         25.0  // °C → أطفئ المروحة + أغلق النافذة
+#define TEMP_ALERT           35.0  // °C → تنبيه حرارة خطيرة على الدجاج
+
+#define GAS_ALERT_THRESHOLD  400   // قيمة خام MQ-2
+
+// ===================== GLOBALS =====================
+Servo         windowServo;
+bool          windowOpen    = false;
+bool          pumpState     = false;
+bool          fanState      = false;
+volatile long flowPulses    = 0;
+unsigned long lastSend      = 0;
+unsigned long lastPumpCheck = 0;
+unsigned long lastFlowTime  = 0;
+
+const long sendInterval      = 10000;
+const long pumpCheckInterval = 2000;
+
+// ===================== ISR =====================
+void flowISR() { flowPulses++; }
+
+// ===================== WIFI =====================
+void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  Serial.print("Connecting WiFi");
+  WiFi.begin(ssid, password);
+  int tries = 0;
+  while (WiFi.status() != WL_CONNECTED && tries < 20) {
+    delay(1000); Serial.print("."); tries++;
+  }
+  Serial.println(WiFi.status() == WL_CONNECTED ? " Connected!" : " Failed!");
+}
+
+// ===================== MQTT =====================
+void connectMQTT() {
+  mqttClient.setUsernamePassword(mqtt_user, mqtt_pass);
+  Serial.print("Connecting MQTT");
+  int tries = 0;
+  while (!mqttClient.connect(mqtt_server, mqtt_port) && tries < 5) {
+    Serial.print("."); delay(3000); tries++;
+  }
+  Serial.println(mqttClient.connected() ? " MQTT Connected!" : " MQTT Failed!");
+}
+
+// ===================== DISTANCE =====================
+long readDistanceCM(int trigPin, int echoPin) {
+  digitalWrite(trigPin, LOW);  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH); delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  long d = pulseIn(echoPin, HIGH, 30000);
+  return (d == 0) ? -1 : d * 0.034 / 2;
+}
+
+int distanceToPercent(long dist, int minCM, int maxCM) {
+  if (dist < 0) return -1;
+  return map(constrain(dist, minCM, maxCM), maxCM, minCM, 0, 100);
+}
+
+// ===================== PUMP =====================
+void controlPump(int troughPct) {
+  if (millis() - lastPumpCheck < pumpCheckInterval) return;
+  lastPumpCheck = millis();
+
+  // ← إذا فشل الحساس، اعتبر المشرب فارغاً وشغّل المضخة
+  int pct = (troughPct < 0) ? 0 : troughPct;
+
+  bool shouldRun = pumpState
+    ? (pct < PUMP_STOP_PCT)
+    : (pct < PUMP_START_PCT);
+
+  if (shouldRun != pumpState) {
+    pumpState = shouldRun;
+    digitalWrite(RELAY_PUMP, pumpState ? LOW : HIGH);
+    Serial.print("Pump: ");
+    Serial.println(pumpState ? "ON" : "OFF");
+  }
+}
+
+// ===================== WINDOW + FAN =====================
+// تشغيل المروحة وفتح النافذة معاً عند ارتفاع الحرارة
+// إغلاقهما معاً عند انخفاضها — Hysteresis لمنع الاهتزاز
+void controlClimate(float temp) {
+  if (isnan(temp)) return;
+
+  if (temp >= TEMP_FAN_ON && !fanState) {
+    // افتح النافذة
+    windowServo.write(90);
+    windowOpen = true;
+    // شغّل المروحة
+    digitalWrite(RELAY_FAN, LOW); // Active LOW
+    fanState = true;
+    Serial.println("Climate: FAN ON + Window OPEN");
+  }
+
+  if (temp <= TEMP_FAN_OFF && fanState) {
+    // أغلق النافذة
+    windowServo.write(0);
+    windowOpen = false;
+    // أطفئ المروحة
+    digitalWrite(RELAY_FAN, HIGH);
+    fanState = false;
+    Serial.println("Climate: FAN OFF + Window CLOSED");
+  }
+}
+
+// ===================== FLOW =====================
+float computeFlow() {
+  unsigned long now     = millis();
+  unsigned long elapsed = now - lastFlowTime;
+  lastFlowTime = now;
+
+  noInterrupts();
+  long pulses = flowPulses;
+  flowPulses  = 0;
+  interrupts();
+
+  if (elapsed == 0 || pulses == 0) return 0.0f;
+  return ((float)pulses / 7.5f) / (elapsed / 1000.0f) * 60.0f;
+}
+
+// ===================== ALERT =====================
+void sendAlert(const char* type, float value) {
+  if (!mqttClient.connected()) return;
+  StaticJsonDocument<128> doc;
+  doc["device_id"] = DEVICE_ID;
+  doc["type"]      = type;
+  doc["value"]     = serialized(String(value, 1));
+  doc["uptime"]    = millis() / 1000;
+  mqttClient.beginMessage("henhouse/alerts");
+  serializeJson(doc, mqttClient);
+  mqttClient.endMessage();
+  Serial.print("Alert → "); Serial.print(type);
+  Serial.print(": ");        Serial.println(value);
+}
+
+// ===================== TELEMETRY =====================
+void publishTelemetry(int tankPct, int troughPct, float flow,
+                      bool flame, float temp, float hum, int gas) {
+  if (!mqttClient.connected()) return;
+
+  StaticJsonDocument<400> doc;
+  doc["device_id"]  = DEVICE_ID;
+  doc["uptime"]     = millis() / 1000;
+  doc["temp"] = isnan(temp) ? -1.0f : temp;
+  doc["hum"]  = isnan(hum)  ? -1.0f : hum;
+  doc["tank_pct"]   = tankPct;
+  doc["trough_pct"] = troughPct;
+  doc["flow_lpm"]   = serialized(String(flow, 2));
+  doc["flame"]      = flame;
+  doc["gas"]        = gas;
+  doc["pump"]       = pumpState;
+  doc["fan"]        = fanState;
+  doc["window"]     = windowOpen;
+
+  mqttClient.beginMessage("henhouse/telemetry");
+  serializeJson(doc, mqttClient);
+  mqttClient.endMessage();
+
+  Serial.println("--- Telemetry ---");
+  serializeJsonPretty(doc, Serial);
+  Serial.println();
+}
+
+// ===================== SETUP =====================
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("=== HappyHen Starting ===");
+
+  pinMode(RELAY_PUMP,      OUTPUT); digitalWrite(RELAY_PUMP, HIGH);
+  pinMode(RELAY_FAN,       OUTPUT); digitalWrite(RELAY_FAN,  HIGH); // مطفأة ابتداءً
+  pinMode(FLAME_PIN,       INPUT_PULLUP);
+  pinMode(TRIG_TANK,       OUTPUT);
+  pinMode(ECHO_TANK,       INPUT);
+  pinMode(TRIG_TROUGH,     OUTPUT);
+  pinMode(ECHO_TROUGH,     INPUT);
+  pinMode(FLOW_SENSOR_PIN, INPUT_PULLUP);
+
+  attachInterrupt(digitalPinToInterrupt(FLOW_SENSOR_PIN), flowISR, RISING);
+
+  dht.begin();
+  windowServo.attach(SERVO_PIN);
+  windowServo.write(0);
+
+  lastFlowTime = millis();
+
+  connectWiFi();
+  connectMQTT();
+
+  Serial.println("=== Ready ===");
+}
+
+// ===================== LOOP =====================
+void loop() {
+  if (WiFi.status() != WL_CONNECTED) connectWiFi();
+  if (!mqttClient.connected())        connectMQTT();
+  mqttClient.poll();
+
+  // قراءة المسافات
+  long tankDist   = readDistanceCM(TRIG_TANK,   ECHO_TANK);
+  delay(60);
+  long troughDist = readDistanceCM(TRIG_TROUGH, ECHO_TROUGH);
+
+  int tankPct   = distanceToPercent(tankDist,   TANK_MIN_CM,   TANK_MAX_CM);
+  int troughPct = distanceToPercent(troughDist, TROUGH_MIN_CM, TROUGH_MAX_CM);
+
+  // قراءة DHT22
+  float temp = dht.readTemperature();
+  float hum  = dht.readHumidity();
+
+  // قراءة MQ-2
+  int gas = analogRead(MQ2_PIN);
+
+  bool flame = digitalRead(FLAME_PIN) == HIGH;
+
+  // التحكم التلقائي
+  controlClimate(temp);
+  controlPump(troughPct);
+
+  if (millis() - lastSend >= sendInterval) {
+    lastSend = millis();
+
+    float flow = computeFlow();
+
+    // ① Telemetry أولاً
+    publishTelemetry(tankPct, troughPct, flow, flame, temp, hum, gas);
+
+    // ② Alerts بعدها
+    if (flame)
+      sendAlert("fire", 1);
+    if (!isnan(temp) && temp >= TEMP_ALERT)
+      sendAlert("high_temp", temp);       // ← حرارة خطيرة على الدجاج
+    if (gas > GAS_ALERT_THRESHOLD)
+      sendAlert("gas", gas);
+    if (tankPct   >= 0 && tankPct   < LOW_TANK_THRESHOLD)
+      sendAlert("low_tank",   tankPct);
+    if (troughPct < LOW_TROUGH_THRESHOLD)  // أزل شرط >= 0
+      sendAlert("low_trough", troughPct < 0 ? 0 : troughPct);
+  }
+}

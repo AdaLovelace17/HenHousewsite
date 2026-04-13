@@ -1,0 +1,118 @@
+I am continuing a project that was being built across multiple sessions. Read ALL existing files carefully first, then continue from exactly where it stopped.
+
+WHAT WAS ALREADY BUILT:
+
+Full React frontend with all pages (Login, Dashboard, Climate, Water, Food, Fire, Notifications, Settings, AI, Admin pages)
+Python/Flask backend with all routes + MQTT bridge
+RTL Arabic dark theme (orange/brown) confirmed working
+Admin login working: admin@henhouse.com / admin123
+SVG diagrams were being added (partially done — check files)
+English/Arabic language toggle was being added (partially done — check files)
+
+
+WHAT STOPPED AND NEEDS TO BE COMPLETED:
+1. Add demo client user to MongoDB (if not already there):
+json{
+  "email": "client@henhouse.com",
+  "password": "<bcrypt hashed 'client123'>",
+  "role": "client",
+  "farm_id": "henhouse_1",
+  "farm_name": "مزرعة النموذج",
+  "phone": "+213555000111",
+  "whatsapp": "+213555000111",
+  "push_subscriptions": [],
+  "created_at": "2026-04-11T00:00:00Z"
+}
+2. Complete English/Arabic language toggle:
+
+Toggle button in sidebar and top header
+Every single text in the app must have Arabic + English version
+Language preference saved to localStorage
+Default: Arabic (RTL), English option switches to LTR
+Use a simple useLanguage context/hook with a translations object — no external i18n library needed
+
+3. Complete ALL animated SVG diagrams (most important):
+/climate page:
+
+Side-view chicken house illustration
+3 windows that animate open/closed based on windows_open data
+Ceiling fan that spins when fan: true
+Air flow arrows animated when fan active
+Background color shifts warm when temp critical
+Small chicken SVGs inside
+
+/water page:
+
+Full water flow diagram: main tank → pump → pipe → trough
+Animated water fill levels in both tanks (real-time from sensor data)
+Pump pulses/glows when pump: true
+Water droplets animate through pipe when flow > 0
+Pipe turns red with warning when blockage detected (pump on, flow = 0)
+
+/food page:
+
+Food hopper at top with grain fill level
+Auger tube diagonal with rotation animation when auger_running: true
+Food particles animate through auger when running
+Feeding troughs at bottom with fill levels
+Golden/brown grain colors
+
+/fire page:
+
+Top-down floor plan of chicken house
+Flame sensor positioned in room
+Red/orange animated glow fills room when fire: true
+Alarm speaker with sound wave animation when alarm_active: true
+Light bulbs around room pulse red when lights_red: true
+Calm green when everything safe
+
+/dashboard main page:
+
+Mini preview version of each diagram (climate, water, food, fire)
+Each mini diagram clickable → navigates to detail page
+
+SVG diagram rules:
+
+Pure SVG + CSS animations only (no external libraries)
+Responsive with viewBox
+Real-time updates from MQTT data
+Colors: #ff8c00, #d4a054, #2d1a00, #fff8f0
+Small chicken/egg decorations where appropriate
+Offline state: greyed out with overlay
+
+4. Create DOCUMENTATION.md file explaining:
+
+Project overview and architecture
+All pages and their purpose
+All API endpoints
+Technologies used (Flask, React, MQTT, MongoDB, Chart.js, Twilio, pywebpush)
+How to run locally
+How to deploy
+Environment variables needed
+How to add a new farm/client
+Sensor payload format
+Alert thresholds and notification rules
+
+
+ORIGINAL PROJECT CONTEXT (for reference):
+IoT poultry farm dashboard — startup product. Each client gets their own login and sees only their farm. Admin sees all farms.
+
+EMQX Broker: w150161e.ala.eu-central-1.emqxsl.com port 8883 (TLS) / 8084 (WSS)
+MongoDB: mongodb+srv://HenHouse_db_user:Mouna1817@cluster0.cgzyo5y.mongodb.net/ database HenHouse_db
+MQTT topics: mouna/farm/sensors (in), mouna/farm/app_commands (out), mouna/farm/arduino_actuators (to Arduino)
+Design: dark background #1a0f00, cards #2d1a00, orange #ff8c00, golden #d4a054, font Tajawal + Poppins
+Full RTL Arabic + English toggle
+Notifications: Web Push + SMS + WhatsApp (Twilio) with cooldown 10 min
+Control modes (auto/manual) for water, food, climate — saved to DB permanently
+JWT auth, bcrypt passwords, 7 day token expiry
+
+
+PRIORITY ORDER:
+
+Read all existing files first
+Add demo client user
+Complete language toggle
+Build all SVG diagrams
+Create DOCUMENTATION.md
+Fix any broken components or console errors
+Make sure full flow works: login (both users) → dashboard → diagrams animate → language toggle works

@@ -1,0 +1,74 @@
+Now do the following before I test:
+
+Add these environment variables to the Replit Secrets (not .env file — use Replit's built-in Secrets tab):
+
+MONGO_URI = mongodb+srv://HenHouse_db_user:Mouna1817@cluster0.cgzyo5y.mongodb.net/
+JWT_SECRET = henhouse_secret_key_2026
+MQTT_HOST = w150161e.ala.eu-central-1.emqxsl.com
+MQTT_PORT = 8883
+MQTT_USER = HenHouse
+MQTT_PASS = Mouna1817
+TWILIO_SID = (leave empty for now)
+TWILIO_TOKEN = (leave empty for now)
+TWILIO_FROM = (leave empty for now)
+
+Generate VAPID keys for Web Push and add them too:
+Run this in the Replit shell:
+
+bashpython3 -c "
+from py_vapid import Vapid
+v = Vapid()
+v.generate_keys()
+print('VAPID_PUBLIC:', v.public_key.decode())
+print('VAPID_PRIVATE:', v.private_key.decode())
+"
+Then add VAPID_PUBLIC and VAPID_PRIVATE to Replit Secrets.
+
+Seed the database with test data so I can see the dashboard working. Run this in the Replit shell:
+
+bashpython3 -c "
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import random, os
+
+client = MongoClient(os.environ.get('MONGO_URI'))
+db = client['HenHouse_db']
+col = db['sensors_log']
+
+docs = []
+for i in range(50):
+    t = datetime.utcnow() - timedelta(minutes=i*10)
+    docs.append({
+        'device_id': 'henhouse_1',
+        'temp': round(random.uniform(28, 38), 1),
+        'hum': round(random.uniform(55, 85), 1),
+        'co2': random.randint(600, 1800),
+        'water_dist': round(random.uniform(5, 22), 1),
+        'trough_dist': round(random.uniform(3, 11), 1),
+        'food_dist': round(random.uniform(4, 18), 1),
+        'food_trough_dist': round(random.uniform(2, 9), 1),
+        'fire': False,
+        'flame': False,
+        'flow': random.randint(0, 80),
+        'pump': random.choice([True, False]),
+        'fan': random.choice([True, False]),
+        'windows_open': random.choice([True, False]),
+        'auger_running': random.choice([True, False]),
+        'alarm_active': False,
+        'lights_red': False,
+        'created_at': t
+    })
+
+col.insert_many(docs)
+print('Inserted', len(docs), 'test records')
+"
+
+Verify everything is connected by hitting these endpoints and showing me the responses:
+
+GET /ping
+POST /api/auth/login with admin@henhouse.com / admin123
+GET /api/sensors/latest?farm_id=henhouse_1
+GET /api/notifications?farm_id=henhouse_1
+
+
+Show me a screenshot of the dashboard with real data loaded.

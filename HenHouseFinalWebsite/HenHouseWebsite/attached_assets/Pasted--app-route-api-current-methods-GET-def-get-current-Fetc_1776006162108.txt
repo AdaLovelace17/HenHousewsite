@@ -1,0 +1,73 @@
+@app.route('/api/current', methods=['GET'])
+def get_current():
+    """Fetch the latest sensor data in memory (real-time from MQTT)"""
+    global current_sensor_data
+    try:
+        if current_sensor_data is None:
+            # If no live data yet, return from database
+            if collection is None:
+                return jsonify({'error': 'No data available'}), 500
+            record = collection.find_one(sort=[('created_at', -1)])
+            if record is None:
+                return jsonify({'error': 'No data in database'}), 500
+            del record['_id']
+            if 'created_at' in record and hasattr(record['created_at'], 'isoformat'):
+                record['created_at'] = record['created_at'].isoformat()
+            logger.info("[API] Returned current data from database")
+            return jsonify([record]), 200
+        
+        # Return the latest data we received from MQTT
+        logger.info("[API] Returned current data from live MQTT stream")
+        return jsonify([current_sensor_data]), 200
+    except Exception as e:
+        logger.error(f"[API] Error fetching current data: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/history', methods=['GET'])
+def get_history():
+    """Fetch last 20 sensor records from MongoDB"""
+    try:
+        if collection is None:
+            return jsonify({'error': 'Database not connected'}), 500
+        
+        # Get last 20 records sorted by created_at descending
+        records = list(collection.find().sort('created_at', -1).limit(20))
+        
+        # Remove MongoDB ObjectId and convert to JSON-serializable format
+        for record in records:
+            del record['_id']
+            if 'created_at' in record and hasattr(record['created_at'], 'isoformat'):
+                record['created_at'] = record['created_at'].isoformat()
+        
+        # Reverse to get ascending order (oldest first)
+        records.reverse()
+        logger.info(f"[API] Returned {len(records)} history records")
+        return jsonify(records), 200
+    except Exception as e:
+        logger.error(f"[API] Error fetching history: {e}")
+        return jsonify({'error': str(e)}), 500
+
+# ---------- MONGODB CONNECTION ----------
+def connect_mongodb():
+    """Establish MongoDB connection with retry logic"""
+    global mongo_client, db, collection
+    retry_count = 0
+    max_retries = 5
+    
+    while retry_count < max_retries:
+        try:
+            mongo_client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
+            # Test connection
+            mongo_client.admin.command('ping')
+            db = mongo_client[MONGO_DB]
+            collection = db[MONGO_COLLECTION]
+            logger.info("[MongoDB] Connected successfully")
+            return True
+        except Exception as e:
+            retry_count += 1
+            logger.warning(f"[MongoDB] Connection failed (attempt {retry_count}/{max_retries}): {e}")
+            if retry_count < max_retries:
+                time.sleep(5)
+    
+    logger.error("[MongoDB] Failed to connect after all retries")
+    return False

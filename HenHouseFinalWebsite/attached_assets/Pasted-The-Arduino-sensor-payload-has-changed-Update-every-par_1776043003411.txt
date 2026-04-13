@@ -1,0 +1,216 @@
+The Arduino sensor payload has changed. Update every part of the system that reads sensor data to use the new field names:
+Old fields → New fields:
+device_id     → farm_id
+created_at    → timestamp  
+water_dist    → tank_pct (already percentage, no conversion needed)
+trough_dist   → trough_pct (already percentage)
+co2           → gas
+windows_open  → window (boolean, single window)
+flow          → flow_lpm
+flame/fire    → flame (boolean)
+New fields added (didn't exist before):
+motor        → boolean (food auger motor)
+out_temp     → outside temperature °C
+out_hum      → outside humidity %
+food_pct     → food tank percentage (already %)
+uptime       → device uptime in seconds
+Full new sensor document structure in MongoDB sensors_log:
+json{
+  "farm_id": "henhouse_1",
+  "timestamp": 16,
+  "temp": 23.4,
+  "hum": 52.4,
+  "tank_pct": 100,
+  "trough_pct": 100,
+  "flow_lpm": 0.00,
+  "flame": false,
+  "gas": 122,
+  "pump": false,
+  "fan": false,
+  "window": false,
+  "motor": false,
+  "out_temp": 20,
+  "out_hum": 15,
+  "food_pct": 50
+}
+
+Alert document structure in MongoDB notifications (sent directly from Arduino):
+json{
+  "farm_id": "henhouse_1",
+  "type": "fire",
+  "value": 1.0,
+  "uptime": 25
+}
+The bridge.py on Render will receive these alerts on topic henhouse/alerts and enrich them before saving to MongoDB notifications collection like this:
+json{
+  "farm_id": "henhouse_1",
+  "type": "fire",
+  "severity": "critical",
+  "title": "🔥 حريق / Fire Detected",
+  "message": "Flame sensor triggered — immediate action required",
+  "value": 1.0,
+  "timestamp": "2026-04-12T22:09:48Z",
+  "read": false,
+  "source": "arduino"
+}
+
+PART 1 — Update Replit (Flask backend):
+1. Update normalizeDoc function to use new field names:
+pythondef normalize_doc(doc):
+    return {
+        "farm_id": doc.get("farm_id") or doc.get("device_id"),
+        "timestamp": doc.get("timestamp") or doc.get("created_at"),
+        "temp": doc.get("temp"),
+        "hum": doc.get("hum"),
+        "out_temp": doc.get("out_temp"),
+        "out_hum": doc.get("out_hum"),
+        "tank_pct": doc.get("tank_pct"),
+        "trough_pct": doc.get("trough_pct"),
+        "food_pct": doc.get("food_pct"),
+        "flow_lpm": doc.get("flow_lpm") or doc.get("flow"),
+        "flame": doc.get("flame") or doc.get("fire", False),
+        "gas": doc.get("gas") or doc.get("co2"),
+        "pump": doc.get("pump", False),
+        "fan": doc.get("fan", False),
+        "window": doc.get("window") or doc.get("windows_open", False),
+        "motor": doc.get("motor") or doc.get("auger_running", False),
+        "uptime": doc.get("uptime"),
+    }
+2. Update ALL sensor queries to filter by farm_id instead of device_id:
+python# Latest sensor
+db.sensors_log.find_one(
+    {"farm_id": farm_id},
+    sort=[("_id", -1)]
+)
+
+# History
+db.sensors_log.find(
+    {"farm_id": farm_id}
+).sort("_id", -1).limit(20)
+3. Update alert thresholds to use new field names:
+pythonTHRESHOLDS = {
+    "temp_warn": 35, "temp_crit": 40,
+    "hum_warn": 80, "hum_crit": 90,
+    "gas_warn": 1500, "gas_crit": 2000,
+    "tank_low": 20,
+    "trough_low": 20,
+    "food_low": 25,
+}
+4. STOP generating notifications from Flask — Flask must NOT create notifications anymore. Notifications come from two sources only:
+
+Arduino → bridge.py → MongoDB notifications (hardware alerts)
+Flask → MongoDB notifications (only for mode changes and manual control actions)
+
+Remove any threshold-checking code in Flask that creates notifications for sensor values (temp, gas, water, food, flame). These are now handled by bridge.py.
+5. Update React frontend — update all component field references:
+javascript// Old → New
+data.water_dist → data.tank_pct (no conversion needed, already %)
+data.co2 → data.gas
+data.windows_open → data.window
+data.flow → data.flow_lpm
+data.auger_running → data.motor
+// New fields to display:
+data.out_temp → outside temperature card
+data.out_hum → outside humidity card
+data.food_pct → food level (no conversion needed)
+6. Add two new sensor cards to Dashboard and Food page:
+
+Outside Temperature card showing out_temp
+Outside Humidity card showing out_hum
+These help farmer compare inside vs outside conditions
+
+7. Update all SVG diagrams to use new field names:
+
+Water tank diagram: use tank_pct directly (already 0-100%)
+Water trough diagram: use trough_pct directly
+Food diagram: use food_pct directly
+Climate diagram: use window (boolean) for window open/close
+Food auger: use motor (boolean)
+
+
+PART 2 — Update bridge.py on Render:
+Give me the complete updated bridge.py file that:
+1. Subscribes to TWO topics:
+pythonTOPIC_SENSORS = "mouna/farm/sensors"
+TOPIC_ALERTS  = "henhouse/alerts"
+TOPIC_COMMANDS = "mouna/farm/app_commands"
+2. On sensor message (mouna/farm/sensors):
+
+Save directly to MongoDB sensors_log with created_at: datetime.utcnow()
+Use farm_id field from payload (not device_id)
+No threshold checking here
+
+3. On alert message (henhouse/alerts):
+
+Receive: {farm_id, type, value, uptime}
+Enrich with severity, title, message based on type:
+
+pythonALERT_MAP = {
+    "fire":       ("critical", "🔥 حريق / Fire Detected",        "Flame sensor triggered — immediate action required"),
+    "gas":        ("critical", "☁️ غاز خطير / Dangerous Gas",    "Gas level critical — ventilate immediately"),
+    "high_temp":  ("critical", "🌡 حرارة خطيرة / Critical Temp", "Temperature above maximum threshold"),
+    "low_temp":   ("warning",  "🌡 حرارة منخفضة / Low Temp",     "Temperature below minimum threshold"),
+    "high_hum":   ("warning",  "💧 رطوبة عالية / High Humidity", "Humidity above safe level"),
+    "low_tank":   ("warning",  "💧 خزان منخفض / Low Tank",       "Main water tank below minimum"),
+    "low_trough": ("warning",  "💧 مشرب منخفض / Low Trough",     "Water trough below minimum"),
+    "low_food":   ("warning",  "🌾 غذاء منخفض / Low Food",       "Food level below minimum"),
+    "pump_block": ("warning",  "⚠️ انسداد / Pump Blockage",      "Pump running with no flow detected"),
+}
+
+Save enriched notification to MongoDB notifications collection
+Send Web Push notification to all subscriptions for that farm
+Send SMS via Twilio for critical alerts (fire, gas)
+Send WhatsApp via Twilio for fire alert only
+
+4. Cooldown logic — same alert type max once per 10 minutes per farm:
+pythonalert_cooldowns = {}
+
+def can_alert(farm_id, alert_type, minutes=10):
+    key = f"{farm_id}_{alert_type}"
+    last = alert_cooldowns.get(key)
+    now = datetime.utcnow()
+    if last and (now - last).total_seconds() < minutes * 60:
+        return False
+    alert_cooldowns[key] = now
+    return True
+5. Keep existing Flask API endpoints (/api/current and /api/history) as they are — these are used by the old HTML dashboard as fallback.
+6. Auto-reconnect for both MQTT and MongoDB if connection drops.
+
+PART 3 — Fix duplicate notifications:
+Currently notifications are being duplicated because Flask AND bridge.py both create them. Fix:
+
+Delete duplicate notifications from MongoDB:
+
+python# Run this once in Replit shell
+python3 -c "
+from pymongo import MongoClient
+import os
+client = MongoClient(os.environ.get('MONGO_URI'))
+db = client['HenHouse_db']
+
+# Find and remove duplicates (same farm_id + type + timestamp within 1 second)
+pipeline = [
+    {'\\$sort': {'timestamp': 1}},
+    {'\\$group': {
+        '_id': {'farm_id': '\\$farm_id', 'type': '\\$type', 'minute': {'\\$substr': ['\\$timestamp', 0, 16]}},
+        'ids': {'\\$push': '\\$_id'},
+        'count': {'\\$sum': 1}
+    }},
+    {'\\$match': {'count': {'\\$gt': 1}}}
+]
+dupes = list(db.notifications.aggregate(pipeline))
+deleted = 0
+for d in dupes:
+    ids_to_delete = d['ids'][1:]
+    db.notifications.delete_many({'_id': {'\\$in': ids_to_delete}})
+    deleted += len(ids_to_delete)
+print(f'Deleted {deleted} duplicate notifications')
+"
+
+PRIORITY ORDER:
+
+Update normalizeDoc and all sensor field references in Flask + React
+Stop Flask from creating sensor-threshold notifications
+Add outside temp/humidity cards
+Clean up duplicate notifications
+Give me the complete updated bridge.py to deploy on Render

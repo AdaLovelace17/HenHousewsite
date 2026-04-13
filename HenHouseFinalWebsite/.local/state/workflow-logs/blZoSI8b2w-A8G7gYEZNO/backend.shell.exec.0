@@ -1,0 +1,54 @@
+2026-04-13 01:24:37,555 INFO MongoDB connected
+2026-04-13 01:24:39,006 INFO Indexes created/verified
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:74: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-13 01:24:39,635 INFO MQTT connect rc=0
+2026-04-13 01:24:42,615 INFO MQTT connect rc=0
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:713: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  diff = (datetime.utcnow() - ts).total_seconds()
+2026-04-13 01:24:43,821 INFO WS connect: admin@henhouse.com
+2026-04-13 01:24:45,589 INFO MQTT connect rc=0
+2026-04-13 01:24:48,563 INFO MQTT connect rc=0
+2026-04-13 01:24:51,518 INFO WS connect: admin@henhouse.com
+2026-04-13 01:24:51,547 INFO MQTT connect rc=0
+2026-04-13 01:24:54,526 INFO MQTT connect rc=0
+2026-04-13 01:24:57,511 INFO MQTT connect rc=0
+2026-04-13 01:25:00,487 INFO MQTT connect rc=0
+2026-04-13 01:25:03,516 INFO MQTT connect rc=0
+2026-04-13 01:25:06,488 INFO MQTT connect rc=0
+2026-04-13 01:25:09,466 INFO MQTT connect rc=0
+2026-04-13 01:25:12,439 INFO MQTT connect rc=0
+2026-04-13 01:25:15,419 INFO MQTT connect rc=0
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:450: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  since    = datetime.utcnow() - timedelta(days=days)
+2026-04-13 01:25:18,393 INFO MQTT connect rc=0
+2026-04-13 01:25:21,367 INFO MQTT connect rc=0
+2026-04-13 01:25:24,339 INFO MQTT connect rc=0
+2026-04-13 01:25:27,312 INFO MQTT connect rc=0
+2026-04-13 01:25:30,290 INFO MQTT connect rc=0
+2026-04-13 01:25:33,276 INFO MQTT connect rc=0
+2026-04-13 01:25:36,253 INFO MQTT connect rc=0
+2026-04-13 01:25:39,226 INFO MQTT connect rc=0
+2026-04-13 01:25:42,200 INFO MQTT connect rc=0
+2026-04-13 01:25:45,173 INFO MQTT connect rc=0
+2026-04-13 01:25:48,152 INFO MQTT connect rc=0
+2026-04-13 01:25:51,131 INFO MQTT connect rc=0
+2026-04-13 01:25:54,109 INFO MQTT connect rc=0
+2026-04-13 01:25:57,095 INFO MQTT connect rc=0
+2026-04-13 01:26:00,072 INFO MQTT connect rc=0
+2026-04-13 01:26:03,046 INFO MQTT connect rc=0
+2026-04-13 01:26:06,049 INFO MQTT connect rc=0
+2026-04-13 01:26:09,026 INFO MQTT connect rc=0
+2026-04-13 01:26:12,002 INFO MQTT connect rc=0
+2026-04-13 01:26:14,977 INFO MQTT connect rc=0
+2026-04-13 01:26:17,951 INFO MQTT connect rc=0
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:257: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  'exp':       datetime.utcnow() + timedelta(days=7),
+2026-04-13 01:32:17,680 INFO Login: client@henhouse.com
+2026-04-13 01:32:18,836 INFO WS connect: client@henhouse.com
+2026-04-13 02:02:36,064 INFO Login: admin@henhouse.com
+2026-04-13 02:02:37,105 INFO WS connect: admin@henhouse.com
+2026-04-13 02:12:37,653 INFO Login: admin@henhouse.com
+2026-04-13 02:12:38,776 INFO WS connect: admin@henhouse.com
+2026-04-13 02:15:22,707 INFO WS connect: admin@henhouse.com
+2026-04-13 02:15:34,570 INFO WS connect: admin@henhouse.com

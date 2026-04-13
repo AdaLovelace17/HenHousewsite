@@ -1,0 +1,100 @@
+Backend started (PID: 2204)
+/home/runner/workspace/backend/app.py:9: EventletDeprecationWarning: 
+Eventlet is deprecated. It is currently being maintained in bugfix mode, and
+we strongly recommend against using it for new projects.
+
+If you are already using Eventlet, we recommend migrating to a different
+framework.  For more detail see
+https://eventlet.readthedocs.io/en/latest/asyncio/migration.html
+
+  import eventlet
+
+> henhouse-frontend@0.1.0 dev
+> vite --host 0.0.0.0 --port 5000
+
+[1G[0K
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J
+  [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m195[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5000[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.31.64.34:[1m5000[22m/[39m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+2026-04-11 16:20:05,645 INFO MongoDB connected
+/home/runner/workspace/backend/app.py:71: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-11 16:20:08,182 INFO MQTT connect rc=0
+2026-04-11 16:20:25,083 ERROR WS connect error: Signature verification failed
+2026-04-11 16:20:40,884 INFO Login: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m4:21:46 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/context/FarmContext.jsx[22m
+[2m4:21:48 PM[22m [36m[1m[vite][22m[39m [33mhmr invalidate [39m[2m/src/context/FarmContext.jsx[22m Could not Fast Refresh ("normalizeDoc" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+[2m4:21:48 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/components/Layout.jsx, /src/pages/ClimatePage.jsx, /src/pages/WaterPage.jsx, /src/pages/DashboardPage.jsx, /src/pages/FirePage.jsx, /src/pages/FoodPage.jsx, /src/pages/NotificationsPage.jsx, /src/pages/AIPage.jsx[22m
+2026-04-11 16:21:52,115 ERROR WS connect error: Signature verification failed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m4:21:57 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/pages/WaterPage.jsx[22m

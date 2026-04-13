@@ -1,0 +1,58 @@
+FIX 7 — Each farm connects to its own data stream by farm_id:
+Every farm must be completely isolated and connected to its own data. Implement this fully:
+MQTT Topic structure per farm:
+
+Instead of one global topic, each farm has its own topics:
+
+mouna/farm/{farm_id}/sensors       ← sensor data in
+mouna/farm/{farm_id}/commands      ← commands out to Arduino
+mouna/farm/{farm_id}/actuators     ← actuators control
+
+But also keep backward compatibility with the old topics mouna/farm/sensors and mouna/farm/app_commands for the existing Arduino/bridge setup
+When publishing commands, use the farm-specific topic if available, fallback to global topic
+
+Backend — dynamic farm subscription:
+
+When a new farm is added to the system (new user created with a farm_id), the backend automatically subscribes to that farm's MQTT topic
+The background MongoDB polling thread filters by device_id = farm_id for each connected farm separately
+Each farm's WebSocket room is named after its farm_id — clients only receive SocketIO events for their own farm:
+
+python# Client joins their farm room on login
+socketio.emit('join', {'farm_id': user['farm_id']})
+
+# Backend emits only to the correct room
+socketio.emit('sensor_update', data, room=farm_id)
+Frontend — farm context:
+
+After login, store farm_id in AuthContext
+ALL API calls automatically include farm_id as query param or from JWT
+Dashboard title shows the farm name from the user's profile
+If farm_id is null (admin): show farm selector dropdown to choose which farm to view
+Admin can switch between farms in real-time from the header dropdown
+
+Database — strict isolation:
+Every single MongoDB query in the backend must follow this pattern:
+python# For client users — always filter by their farm_id
+def get_user_farm_id(token):
+    decoded = jwt.decode(token, SECRET_KEY)
+    return decoded.get('farm_id')  # null for admin
+
+# Every route checks this
+farm_id = get_user_farm_id(request.headers['Authorization'])
+if user_role == 'client' and farm_id != requested_farm_id:
+    return {"error": "Unauthorized"}, 403
+New farm onboarding flow (admin only):
+When admin creates a new client from /admin/users:
+
+Creates user in MongoDB with unique farm_id (e.g. henhouse_2)
+Backend automatically starts monitoring that farm_id in the polling thread
+Creates initial mode_settings document for that farm: {farm_id, climate: "auto", water: "auto", food: "auto"}
+Admin sees the new farm appear immediately in /admin overview
+New client can login and sees their empty dashboard with "Waiting for sensor data..." state
+
+Sensor data routing:
+The existing bridge.py on Render saves data with device_id field. Make sure:
+
+device_id in sensors_log = farm_id in users collection — these must match exactly
+Current setup: device_id: "henhouse_1" matches farm_id: "henhouse_1" ✅
+Add a validation on startup: log a warning if any user's farm_id has no data in sensors_log

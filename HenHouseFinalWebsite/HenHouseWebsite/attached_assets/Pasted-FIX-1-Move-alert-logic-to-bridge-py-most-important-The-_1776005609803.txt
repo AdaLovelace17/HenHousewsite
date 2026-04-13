@@ -1,0 +1,330 @@
+FIX 1 — Move alert logic to bridge.py (most important):
+The current alert system in Flask polls MongoDB every 5 seconds — this is unreliable because Replit sleeps. The correct architecture is:
+bridge.py should handle ALL alert logic because it receives sensor data the moment it arrives from Arduino. Update bridge.py to:
+pythonimport paho.mqtt.client as mqtt
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import json, time, threading
+
+MONGO_URI = "mongodb+srv://HenHouse_db_user:Mouna1817@cluster0.cgzyo5y.mongodb.net/"
+mongo_client = MongoClient(MONGO_URI)
+db = mongo_client["HenHouse_db"]
+collection = db["sensors_log"]
+notifications_col = db["notifications"]
+
+MQTT_BROKER = "w150161e.ala.eu-central-1.emqxsl.com"
+MQTT_PORT = 8883
+MQTT_USER = "HenHouse"
+MQTT_PASS = "Mouna1817"
+TOPIC_SENSORS = "mouna/farm/sensors"
+TOPIC_COMMANDS = "mouna/farm/app_commands"
+
+# Cooldown tracker: {farm_id: {alert_type: last_sent_datetime}}
+alert_cooldowns = {}
+
+THRESHOLDS = {
+    "temp_warn": 35, "temp_crit": 40,
+    "hum_warn": 80, "hum_crit": 90,
+    "co2_warn": 1500, "co2_crit": 2000,
+    "water_low": 30, "water_full": 85,
+    "food_low": 25,
+}
+
+def water_pct(dist, max_cm=25, min_cm=5):
+    if dist is None: return None
+    return round(max(0, min(100, ((max_cm - dist) / (max_cm - min_cm)) * 100)))
+
+def can_send_alert(farm_id, alert_type, cooldown_minutes=10):
+    now = datetime.utcnow()
+    key = f"{farm_id}_{alert_type}"
+    last = alert_cooldowns.get(key)
+    if last and (now - last).total_seconds() < cooldown_minutes * 60:
+        return False
+    alert_cooldowns[key] = now
+    return True
+
+def save_notification(farm_id, type_, severity, title, message, value=None):
+    notifications_col.insert_one({
+        "farm_id": farm_id,
+        "type": type_,
+        "severity": severity,
+        "title": title,
+        "message": message,
+        "value": value,
+        "timestamp": datetime.utcnow(),
+        "read": False
+    })
+
+def check_and_alert(data, farm_id):
+    temp = data.get("temp")
+    hum = data.get("hum")
+    co2 = data.get("co2")
+    fire = data.get("fire") or data.get("flame")
+    pump = data.get("pump")
+    flow = data.get("flow") or data.get("flow_lpm") or 0
+    water_dist = data.get("water_dist")
+    food_dist = data.get("food_dist")
+    
+    w_pct = water_pct(water_dist)
+    food_pct = water_pct(food_dist, max_cm=18, min_cm=4)
+
+    if fire and can_send_alert(farm_id, "FIRE", 5):
+        save_notification(farm_id, "FIRE", "critical", "🔥 تم اكتشاف لهب!", "حساس اللهب نشط — تدخل فوري مطلوب")
+        send_twilio_sms(farm_id, "🔥 خطر حريق في المزرعة! تدخل فوري مطلوب.")
+        send_whatsapp(farm_id, "🔥 خطر حريق في المزرعة! تدخل فوري مطلوب.")
+
+    if temp and temp >= THRESHOLDS["temp_crit"] and can_send_alert(farm_id, "TEMP_C"):
+        save_notification(farm_id, "TEMP_C", "critical", "🌡 حرارة خطيرة", f"درجة الحرارة {temp}°C — فوق الحد الأقصى", temp)
+        send_twilio_sms(farm_id, f"🌡 تحذير: درجة حرارة خطيرة {temp}°C في المزرعة")
+
+    elif temp and temp >= THRESHOLDS["temp_warn"] and can_send_alert(farm_id, "TEMP_W"):
+        save_notification(farm_id, "TEMP_W", "warning", "🌡 حرارة مرتفعة", f"درجة الحرارة {temp}°C — المروحية تعمل", temp)
+
+    if co2 and co2 >= THRESHOLDS["co2_crit"] and can_send_alert(farm_id, "CO2_C"):
+        save_notification(farm_id, "CO2_C", "critical", "☁️ CO₂ خطير", f"مستوى ثاني أكسيد الكربون {co2} ppm", co2)
+        send_twilio_sms(farm_id, f"☁️ خطر: مستوى CO₂ {co2} ppm في المزرعة")
+
+    elif co2 and co2 >= THRESHOLDS["co2_warn"] and can_send_alert(farm_id, "CO2_W"):
+        save_notification(farm_id, "CO2_W", "warning", "☁️ CO₂ مرتفع", f"مستوى ثاني أكسيد الكربون {co2} ppm", co2)
+
+    if hum and hum >= THRESHOLDS["hum_crit"] and can_send_alert(farm_id, "HUM_C"):
+        save_notification(farm_id, "HUM_C", "critical", "💨 رطوبة خطيرة", f"الرطوبة {hum}%", hum)
+        send_twilio_sms(farm_id, f"💨 خطر: رطوبة {hum}% في المزرعة")
+
+    elif hum and hum >= THRESHOLDS["hum_warn"] and can_send_alert(farm_id, "HUM_W"):
+        save_notification(farm_id, "HUM_W", "warning", "💨 رطوبة عالية", f"الرطوبة {hum}%", hum)
+
+    if w_pct is not None and w_pct < THRESHOLDS["water_low"] and can_send_alert(farm_id, "WATER_LOW"):
+        save_notification(farm_id, "WATER_LOW", "warning", "💧 مستوى الماء منخفض", f"خزان الماء {w_pct}%", w_pct)
+
+    if food_pct is not None and food_pct < THRESHOLDS["food_low"] and can_send_alert(farm_id, "FOOD_LOW"):
+        save_notification(farm_id, "FOOD_LOW", "warning", "🌾 مستوى الغذاء منخفض", f"خزان الغذاء {food_pct}%", food_pct)
+
+    if pump and flow < 5 and can_send_alert(farm_id, "PUMP_BLOCK"):
+        save_notification(farm_id, "PUMP_BLOCK", "warning", "⚠️ انسداد محتمل", "المضخة تعمل بدون تدفق", flow)
+
+def send_twilio_sms(farm_id, message):
+    try:
+        user = db.users.find_one({"farm_id": farm_id})
+        if not user or not user.get("phone"): return
+        from twilio.rest import Client
+        import os
+        twilio = Client(os.environ.get("TWILIO_SID"), os.environ.get("TWILIO_TOKEN"))
+        twilio.messages.create(body=message, from_=os.environ.get("TWILIO_FROM"), to=user["phone"])
+        print(f"SMS sent to {user['phone']}")
+    except Exception as e:
+        print(f"SMS error: {e}")
+
+def send_whatsapp(farm_id, message):
+    try:
+        user = db.users.find_one({"farm_id": farm_id})
+        if not user or not user.get("whatsapp"): return
+        from twilio.rest import Client
+        import os
+        twilio = Client(os.environ.get("TWILIO_SID"), os.environ.get("TWILIO_TOKEN"))
+        twilio.messages.create(body=message, from_=f"whatsapp:{os.environ.get('TWILIO_FROM')}", to=f"whatsapp:{user['whatsapp']}")
+        print(f"WhatsApp sent to {user['whatsapp']}")
+    except Exception as e:
+        print(f"WhatsApp error: {e}")
+
+def on_connect(client, userdata, flags, rc):
+    print("Connected with code:", rc)
+    client.subscribe(TOPIC_SENSORS)
+    client.subscribe(TOPIC_COMMANDS)
+    # Subscribe to farm-specific topics
+    for user in db.users.find({"role": "client", "farm_id": {"$ne": None}}):
+        farm_id = user["farm_id"]
+        client.subscribe(f"mouna/farm/{farm_id}/sensors")
+        print(f"Subscribed to farm topic: mouna/farm/{farm_id}/sensors")
+
+def on_message(client, userdata, msg):
+    try:
+        payload = msg.payload.decode()
+        data = json.loads(payload)
+        topic = msg.topic
+
+        if topic == TOPIC_COMMANDS:
+            client.publish("mouna/farm/arduino_actuators", payload)
+            return
+
+        # Determine farm_id from topic or payload
+        farm_id = data.get("device_id", "henhouse_1")
+        if "/farm/" in topic and "/sensors" in topic:
+            parts = topic.split("/")
+            idx = parts.index("farm")
+            if idx + 1 < len(parts):
+                farm_id = parts[idx + 1]
+
+        data["device_id"] = farm_id
+        data["created_at"] = datetime.utcnow()
+        collection.insert_one(data)
+        print(f"Saved data for farm: {farm_id}")
+
+        # Check thresholds and send alerts
+        check_and_alert(data, farm_id)
+
+    except Exception as e:
+        print("Error:", e)
+
+client = mqtt.Client()
+client.username_pw_set(MQTT_USER, MQTT_PASS)
+client.on_connect = on_connect
+client.on_message = on_message
+client.tls_set()
+
+def connect_with_retry():
+    while True:
+        try:
+            client.connect(MQTT_BROKER, MQTT_PORT)
+            client.loop_forever()
+        except Exception as e:
+            print(f"Connection failed: {e}, retrying in 10s...")
+            time.sleep(10)
+
+connect_with_retry()
+Update requirements.txt for bridge.py:
+paho-mqtt
+pymongo
+twilio
+pywebpush
+
+FIX 2 — Web Push Notifications (must work when browser is closed):
+In frontend/public/sw.js replace with this complete service worker:
+javascriptconst CACHE_NAME = 'henhouse-v1';
+
+self.addEventListener('install', e => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(clients.claim());
+});
+
+self.addEventListener('push', e => {
+  if (!e.data) return;
+  const data = e.data.json();
+  
+  const options = {
+    body: data.body || data.message,
+    icon: '/chicken-icon.png',
+    badge: '/badge.png',
+    tag: data.type || 'henhouse-alert',
+    renotify: true,
+    requireInteraction: data.severity === 'critical',
+    vibrate: data.severity === 'critical' ? [200, 100, 200, 100, 200] : [200],
+    data: {
+      url: data.url || '/',
+      type: data.type,
+      severity: data.severity
+    },
+    actions: data.severity === 'critical' ? [
+      { action: 'view', title: 'عرض التفاصيل' },
+      { action: 'dismiss', title: 'تجاهل' }
+    ] : []
+  };
+
+  e.waitUntil(
+    self.registration.showNotification(data.title, options)
+  );
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  if (e.action === 'dismiss') return;
+  
+  const url = e.notification.data?.url || '/';
+  e.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(windowClients => {
+        for (const client of windowClients) {
+          if (client.url.includes(self.location.origin) && 'focus' in client) {
+            client.navigate(url);
+            return client.focus();
+          }
+        }
+        return clients.openWindow(url);
+      })
+  );
+});
+In the frontend, make sure push subscription is requested automatically after login:
+javascript// In AuthContext.jsx, after successful login:
+async function subscribeToPush(token) {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    
+    const registration = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') return;
+    
+    const vapidPublicKey = await fetch('/api/push/vapid-public-key').then(r => r.json());
+    
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.key)
+    });
+    
+    await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(subscription)
+    });
+    
+    console.log('Push subscription successful');
+  } catch (err) {
+    console.error('Push subscription failed:', err);
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+Add backend endpoint:
+python@app.route('/api/push/vapid-public-key')
+def get_vapid_public_key():
+    return jsonify({"key": os.environ.get("VAPID_PUBLIC")})
+
+FIX 3 — Delete notifications (single + bulk):
+Backend endpoints:
+python# Delete single notification
+DELETE /api/notifications/<notification_id>
+- Verify notification belongs to user's farm_id
+- Delete from MongoDB
+- Return {"success": true}
+
+# Delete multiple notifications
+DELETE /api/notifications/bulk
+Body: {"ids": ["id1", "id2", ...]}
+- Verify all belong to user's farm_id
+- Delete all from MongoDB
+- Return {"success": true, "deleted": count}
+
+# Delete all read notifications
+DELETE /api/notifications/clear-read
+- Delete all where farm_id matches AND read: true
+- Return {"success": true, "deleted": count}
+Frontend Notifications page additions:
+
+Trash icon button on each notification card (next to mark-as-read button)
+Click trash → confirmation tooltip "تأكيد الحذف؟" → confirm → delete from DB → remove from list with animation
+"حذف المقروءة" button at top (delete all read notifications at once)
+"حذف الكل" button (only visible for admin) — deletes all notifications for that farm
+After deletion: list updates immediately, bell badge count updates
+Deleted notifications are permanently removed from MongoDB
+
+
+PRIORITY:
+
+Update bridge.py with full alert logic (give this file to deploy on Render)
+Fix Web Push so it works when browser is closed
+Add delete functionality to notifications
+Make sure VAPID key endpoint exists in Flask

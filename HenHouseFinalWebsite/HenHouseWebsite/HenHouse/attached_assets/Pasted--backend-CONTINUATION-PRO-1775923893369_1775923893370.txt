@@ -1,0 +1,181 @@
+ممتاز! المشروع وصل لمكان رائع. الآن نركز على الـ backend بشكل صحيح. إليك البرومبت:
+
+CONTINUATION PROMPT:
+Read all existing files carefully first, then fix all the following issues:
+
+ISSUE 1 — NOTIFICATIONS NOT WORKING:
+Notifications must work on three levels:
+Level 1 — In-app (WebSocket): When sensor data crosses a threshold, emit a SocketIO event to the client immediately. The frontend should show a toast/popup and add it to the notification center with unread badge.
+Level 2 — Web Push (works when browser is closed):
+
+Generate VAPID keys if not already done: py -c "from pywebpush import Vapid; v=Vapid(); v.generate_keys(); print(v.public_key); print(v.private_key)"
+Save browser push subscription when user enables notifications: POST /api/push/subscribe
+When critical alert fires → send Web Push to all subscriptions for that farm
+Service worker frontend/public/sw.js must handle push events and show notification even when tab is closed
+
+Level 3 — SMS + WhatsApp via Twilio (for fire and CO₂ critical only):
+
+Add Twilio credentials to .env: TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM
+Read user's phone and whatsapp fields from MongoDB
+For fire/flame or CO₂ >2000: send SMS + WhatsApp message
+Wrap in try/except — if Twilio fails, log it but don't crash
+
+Notification cooldown: Same alert type cannot fire more than once per 10 minutes per farm. Store last alert times in a Python dict in memory.
+Every notification must be saved to MongoDB notifications collection:
+json{
+  "user_id": "...",
+  "farm_id": "henhouse_1",
+  "type": "FIRE",
+  "severity": "critical",
+  "title": "🔥 Fire Detected!",
+  "message": "Flame sensor triggered — immediate action required",
+  "value": null,
+  "timestamp": "2026-04-11T10:00:00Z",
+  "read": false
+}
+
+ISSUE 2 — FETCH REAL DATA FROM MONGODB:
+The dashboard must load real data from MongoDB, not just simulated data. Fix this:
+
+GET /api/sensors/latest?farm_id=henhouse_1 → return the most recent document from sensors_log collection for that farm
+GET /api/sensors/history?farm_id=henhouse_1&limit=20 → return last 20 documents sorted by created_at descending
+GET /api/sensors/daily-stats?farm_id=henhouse_1&days=30 → aggregate daily averages of temp, hum, co2 for the AI/analytics page
+GET /api/notifications?farm_id=henhouse_1&limit=50&filter=all → return notifications from MongoDB sorted by timestamp descending
+On frontend Dashboard load: call /api/sensors/latest and /api/sensors/history to pre-populate cards and charts with real MongoDB data
+If MongoDB returns empty (no data yet): show a clear "No data yet" empty state, do not crash
+
+I have existing data in MongoDB already — display it. The sensors_log collection has documents with fields: temp, hum, co2, water_dist, fire, pump, fan, created_at, device_id.
+
+ISSUE 3 — EXISTING BRIDGE.PY ON RENDER:
+I have an existing Python MQTT bridge already running on Render.com. It subscribes to mouna/farm/sensors and saves data to MongoDB. Here is the exact code:
+pythonimport paho.mqtt.client as mqtt
+from pymongo import MongoClient
+from datetime import datetime
+import json
+
+MONGO_URI = "mongodb+srv://HenHouse_db_user:Mouna1817@cluster0.cgzyo5y.mongodb.net/"
+mongo_client = MongoClient(MONGO_URI)
+db = mongo_client["HenHouse_db"]
+collection = db["sensors_log"]
+
+MQTT_BROKER = "w150161e.ala.eu-central-1.emqxsl.com"
+MQTT_PORT = 8883
+MQTT_USER = "HenHouse"
+MQTT_PASS = "Mouna1817"
+TOPIC_SENSORS = "mouna/farm/sensors"
+TOPIC_COMMANDS = "mouna/farm/app_commands"
+
+def on_connect(client, userdata, flags, rc):
+    print("Connected with code:", rc)
+    client.subscribe(TOPIC_SENSORS)
+    client.subscribe(TOPIC_COMMANDS)
+
+def on_message(client, userdata, msg):
+    try:
+        topic = msg.topic
+        payload = msg.payload.decode()
+        if topic == TOPIC_SENSORS:
+            data = json.loads(payload)
+            data["created_at"] = datetime.utcnow()
+            collection.insert_one(data)
+            print("Saved to MongoDB")
+        elif topic == TOPIC_COMMANDS:
+            client.publish("mouna/farm/arduino_actuators", payload)
+    except Exception as e:
+        print("Error:", e)
+
+client = mqtt.Client()
+client.username_pw_set(MQTT_USER, MQTT_PASS)
+client.on_connect = on_connect
+client.on_message = on_message
+client.tls_set()
+client.connect(MQTT_BROKER, MQTT_PORT)
+client.loop_forever()
+This bridge is already saving sensor data to MongoDB. So in the Flask backend:
+
+Do NOT run a second MQTT subscriber for sensors (it would conflict)
+The Flask backend only needs to READ from MongoDB (data is already being written by the Render bridge)
+Flask ONLY publishes commands TO Arduino via MQTT (mouna/farm/app_commands) — it does not subscribe to sensor data
+For real-time updates to the frontend: Flask reads latest MongoDB data every 5 seconds and emits via SocketIO to connected clients
+Add a background thread in Flask that polls MongoDB every 5 seconds, checks thresholds, and emits updates + triggers notifications if needed
+
+
+ISSUE 4 — SETTINGS PAGE (change email/password not working):
+Fix these endpoints and make sure the frontend calls them correctly:
+PUT /api/auth/change-password
+Body: { "current_password": "...", "new_password": "..." }
+- Verify current password with bcrypt
+- Hash new password and update in MongoDB users collection
+- Return success or error message
+
+PUT /api/auth/change-email  
+Body: { "new_email": "...", "password": "..." }
+- Verify password first
+- Check new email not already taken
+- Update email in MongoDB
+- Return new JWT token with updated email
+Frontend Settings page must:
+
+Show current email (pre-filled, read-only)
+Form to change email (new email + password confirmation)
+Form to change password (current password + new password + confirm)
+Show success/error toast after each action
+After email change: update JWT in localStorage automatically
+
+
+ISSUE 5 — MODE CHANGES (fan, windows, pump, auger) NOT SAVING TO DB:
+When user toggles auto/manual mode or manually controls a device:
+
+Save to MongoDB mode_settings collection:
+
+json{
+  "farm_id": "henhouse_1",
+  "user_id": "...",
+  "system": "climate",
+  "mode": "manual",
+  "action": "fan_on",
+  "changed_at": "2026-04-11T10:00:00Z"
+}
+
+Publish MQTT command to mouna/farm/app_commands:
+
+json{
+  "device_id": "henhouse_1",
+  "action": "fan",
+  "mode": "manual",
+  "value": true
+}
+
+Send in-app notification: "Climate system switched to Manual Mode"
+On login/page load: fetch current modes from MongoDB and restore UI state
+Endpoint: GET /api/modes?farm_id=henhouse_1 → returns current mode for each system
+Endpoint: PUT /api/modes/:system → updates mode and triggers all above
+
+
+ISSUE 6 — LANGUAGE TOGGLE NOT PERSISTING:
+
+Language preference must be saved to MongoDB in the user's document: "language": "ar" or "en"
+On login: fetch user's language preference and apply it immediately
+When user toggles language: call PUT /api/auth/preferences with {"language": "ar"} and save to DB
+Also keep localStorage as fallback
+
+
+GENERAL BACKEND RULES:
+
+All routes protected by JWT middleware except /api/auth/login and /ping
+Client users can only access data where farm_id matches their own
+Admin users can access all farms
+All responses follow format: {"success": true, "data": ...} or {"success": false, "error": "..."}
+Log every important action: sensor save, alert triggered, command sent, user login
+Never crash — wrap everything in try/except
+
+
+PRIORITY ORDER:
+
+Fix MongoDB data fetching (show existing real data on dashboard)
+Fix notifications (in-app SocketIO first, then Web Push)
+Fix settings page (change email/password)
+Fix mode changes saving to DB + MQTT commands
+Fix language toggle saving to DB
+Add Twilio SMS/WhatsApp for critical alerts
+Test full flow with existing MongoDB data

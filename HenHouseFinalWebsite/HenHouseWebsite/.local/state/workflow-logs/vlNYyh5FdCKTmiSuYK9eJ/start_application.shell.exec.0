@@ -1,0 +1,230 @@
+Backend started (PID: 614)
+2026-04-12 14:50:21,585 INFO MongoDB connected
+
+> henhouse-frontend@0.1.0 dev
+> vite --host 0.0.0.0 --port 5000
+
+[1G[0K
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J
+  [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m174[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5000[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.31.108.162:[1m5000[22m/[39m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+2026-04-12 14:50:23,089 INFO Indexes created/verified
+/home/runner/workspace/HenHouse/backend/app.py:71: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-12 14:50:23,838 INFO MQTT connect rc=0
+/home/runner/workspace/HenHouse/backend/app.py:165: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  _cooldowns[key] = datetime.utcnow()
+/home/runner/workspace/HenHouse/backend/app.py:234: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  ts = datetime.utcnow().isoformat()
+/home/runner/workspace/HenHouse/backend/app.py:363: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  'exp':       datetime.utcnow() + timedelta(days=7),
+2026-04-12 14:51:28,475 INFO Login: admin@henhouse.com
+2026-04-12 14:51:29,877 INFO WS connect: admin@henhouse.com
+/home/runner/workspace/HenHouse/backend/app.py:745: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  u['online'] = (datetime.utcnow() - ts).total_seconds() < 120
+/home/runner/workspace/HenHouse/backend/app.py:556: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  since    = datetime.utcnow() - timedelta(days=days)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m2:56:56 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx[22m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m2:57:03 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/components/Layout.css[22m
+2026-04-12 14:57:08,470 INFO WS connect: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m2:57:12 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/pages/SettingsPage.jsx[22m
+2026-04-12 14:57:59,412 INFO Login: admin@henhouse.com
+2026-04-12 14:58:00,836 INFO WS connect: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m3:09:58 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/context/AuthContext.jsx[22m
+[2m3:10:00 PM[22m [36m[1m[vite][22m[39m [33mhmr invalidate [39m[2m/src/context/AuthContext.jsx[22m Could not Fast Refresh ("useAuth" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+[2m3:10:00 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/context/FarmContext.jsx, /src/components/Layout.jsx, /src/pages/LoginPage.jsx, /src/pages/NotificationsPage.jsx, /src/pages/SettingsPage.jsx, /src/pages/AIPage.jsx, /src/pages/AdminPage.jsx, /src/components/ChickenAssistant.jsx[22m
+[2m3:10:02 PM[22m [36m[1m[vite][22m[39m [33mhmr invalidate [39m[2m/src/context/FarmContext.jsx[22m Could not Fast Refresh ("normalizeDoc" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+[2m3:10:02 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/components/Layout.jsx, /src/pages/DashboardPage.jsx, /src/pages/WaterPage.jsx, /src/pages/ClimatePage.jsx, /src/pages/FoodPage.jsx, /src/pages/FirePage.jsx, /src/pages/NotificationsPage.jsx, /src/pages/AIPage.jsx, /src/components/ChickenAssistant.jsx[22m
+2026-04-12 15:10:03,895 INFO WS connect: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m3:10:40 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/context/FarmContext.jsx[22m
+[2m3:10:41 PM[22m [36m[1m[vite][22m[39m [33mhmr invalidate [39m[2m/src/context/FarmContext.jsx[22m Could not Fast Refresh ("normalizeDoc" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+[2m3:10:41 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/components/Layout.jsx, /src/pages/DashboardPage.jsx, /src/pages/WaterPage.jsx, /src/pages/ClimatePage.jsx, /src/pages/FoodPage.jsx, /src/pages/FirePage.jsx, /src/pages/NotificationsPage.jsx, /src/pages/AIPage.jsx, /src/components/ChickenAssistant.jsx[22m
+2026-04-12 15:10:43,537 INFO WS connect: admin@henhouse.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m3:11:25 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/pages/NotificationsPage.jsx[22m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[1;1H[0J[2m3:11:42 PM[22m [36m[1m[vite][22m[39m [32mhmr update [39m[2m/src/pages/NotificationsPage.css[22m

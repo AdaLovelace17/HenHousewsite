@@ -1,0 +1,7 @@
+2026-04-13 19:20:40,668 INFO MongoDB connected
+2026-04-13 19:20:42,073 INFO Indexes created/verified
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:74: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-13 19:20:42,712 INFO MQTT connect rc=0
+2026-04-13 19:20:49,137 INFO WS connect: admin@henhouse.com
+2026-04-13 19:24:45,727 INFO WS connect: admin@henhouse.com

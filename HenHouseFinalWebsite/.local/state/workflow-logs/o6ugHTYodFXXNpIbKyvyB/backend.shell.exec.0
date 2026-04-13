@@ -1,0 +1,17 @@
+2026-04-13 16:07:07,623 INFO MongoDB connected
+2026-04-13 16:07:09,104 INFO Indexes created/verified
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:74: DeprecationWarning: Callback API version 1 is deprecated, update to latest version
+  c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, client_id='henhouse_flask')
+2026-04-13 16:07:09,799 INFO MQTT connect rc=0
+2026-04-13 16:07:23,387 INFO WS connect: admin@henhouse.com
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:713: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  diff = (datetime.utcnow() - ts).total_seconds()
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:450: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  since    = datetime.utcnow() - timedelta(days=days)
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:655: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  'updated_at': datetime.utcnow().isoformat(),
+2026-04-13 18:07:54,657 INFO MQTT published: {'farm_id': 'henhouse_1', 'system': 'climate', 'mode': 'manual'}
+/home/runner/workspace/HenHouseWebsite/HenHouse/backend/app.py:681: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  'timestamp': datetime.utcnow().isoformat(),
+2026-04-13 18:07:56,371 INFO MQTT published: {'farm_id': 'henhouse_1', 'system': 'climate', 'mode': 'auto'}
+2026-04-13 19:04:37,216 INFO WS connect: admin@henhouse.com

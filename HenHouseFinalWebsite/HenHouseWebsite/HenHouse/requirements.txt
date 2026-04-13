@@ -1,0 +1,13 @@
+flask
+flask-cors
+flask-socketio
+pymongo
+pyjwt
+bcrypt
+pywebpush
+paho-mqtt
+twilio
+python-dotenv
+eventlet
+requests
+dnspython
